@@ -1,0 +1,172 @@
+{
+  "profile": {
+    "id": "phase1-ai-studio",
+    "phase": 1,
+    "name": "Liala AI Creative Studio",
+    "tagline": "Photorealistic AI Commercials, Stylized Animation & High-Converting Key Visuals",
+    "bio": "Independent AI Creative Director & Production Studio delivering studio-grade commercials, animated brand films, and campaign posters for global startups, e-commerce brands, and agencies — 5x faster than traditional production.",
+    "location": "Remote Worldwide (UTC+3:30) • Crypto / Wise / International Friendly",
+    "contactEmail": "mohammadsajjadmotaharizadeh@gmail.com",
+    "telegramHandle": "https://t.me/+Xe3_LgEGAxMyZjU0",
+    "behanceUrl": "https://www.behance.net/",
+    "linkedinUrl": "https://www.linkedin.com/",
+    "instagramUrl": "https://www.instagram.com/",
+    "channelUsername": "",
+    "categories": [
+      "AI Realistic Video",
+      "AI Animation",
+      "AI Posters & Key Visuals",
+      "Social Content Campaigns"
+    ],
+    "pricing": {
+      "currency": "USD",
+      "acceptedMethods": [
+        "Flexible International Payment (Confirmed Upon Project Kickoff)"
+      ],
+      "services": [
+        {
+          "id": "ai-real-video",
+          "name": "AI Realistic Commercial Video",
+          "unit": "15s base spot",
+          "basePrice": 250,
+          "extraUnitLabel": "Each extra 15s",
+          "extraUnitPrice": 120,
+          "turnaroundDays": 3,
+          "description": "Cinematic photorealistic AI product commercial with sound design, color grade & voiceover sync."
+        },
+        {
+          "id": "ai-animation",
+          "name": "AI Stylized Animation Film",
+          "unit": "15s base reel",
+          "basePrice": 320,
+          "extraUnitLabel": "Each extra 15s",
+          "extraUnitPrice": 150,
+          "turnaroundDays": 4,
+          "description": "Consistent character/world AI animation (3D, anime, clay, or motion art) for brands & music."
+        },
+        {
+          "id": "ai-poster",
+          "name": "AI Poster & Campaign Key Visual",
+          "unit": "per final poster",
+          "basePrice": 80,
+          "extraUnitLabel": "Pack of 4 variations",
+          "extraUnitPrice": 220,
+          "turnaroundDays": 1,
+          "description": "Print & ad-ready 4K AI poster with typography, lighting polish, and social resize pack."
+        },
+        {
+          "id": "content-retainer",
+          "name": "Monthly AI Content Engine",
+          "unit": "monthly package",
+          "basePrice": 1450,
+          "extraUnitLabel": "Extra weekly reel",
+          "extraUnitPrice": 180,
+          "turnaroundDays": 7,
+          "description": "8 AI short-form videos (Reels/TikTok/Shorts) + 12 branded posters + subtitles & hooks."
+        }
+      ],
+      "addons": [
+        {
+          "id": "subtitles",
+          "name": "Styled EN/Multi-language Subtitles (.SRT + Burned)",
+          "price": 25
+        },
+        {
+          "id": "upscale-4k",
+          "name": "4K Upscale & Frame Interpolation (60fps)",
+          "price": 45
+        },
+        {
+          "id": "rush-48h",
+          "name": "48-Hour Rush Delivery",
+          "multiplier": 0.35
+        },
+        {
+          "id": "commercial-pack",
+          "name": "Multi-aspect Formats (16:9 + 9:16 + 1:1)",
+          "price": 40
+        }
+      ]
+    }
+  },
+  "portfolio": [
+    {
+      "id": "work_68e870e890",
+      "title": "Atmospheric Cinematic Key Visual for Sudden Rise",
+      "category": "AI Posters & Key Visuals",
+      "description": "This award-winning key visual captures the raw, atmospheric tension of cinematic storytelling through masterful lighting and composition. LiAla Studio delivers high-impact art direction that translates complex narratives into iconic, festival-ready visual identities for global audiences.",
+      "tags": [
+        "Cinematic Poster",
+        "Art Direction",
+        "Film Branding",
+        "Visual Storytelling"
+      ],
+      "mediaType": "image",
+      "mediaUrl": "./uploads/media/1795997036954_tg_4aa07b7381.jpg",
+      "thumbnailUrl": "./uploads/media/1795997036954_tg_4aa07b7381.jpg",
+      "vttUrl": "",
+      "burnedVideoUrl": "",
+      "durationSec": 0,
+      "isDemo": false
+    },
+    {
+      "id": "work_381aebbf5f",
+      "title": "Nostalgic Claymation Storytelling for Global Sporting Events",
+      "category": "AI Animation",
+      "description": "This project showcases a meticulously crafted claymation aesthetic, blending nostalgic stop-motion textures with advanced AI-driven character consistency. Designed for high-engagement social campaigns, the visual narrative captures intimate domestic moments to build deep emotional resonance with international audiences.",
+      "tags": [
+        "Claymation",
+        "AI Animation",
+        "Brand Storytelling",
+        "Stop-Motion Style"
+      ],
+      "mediaType": "video",
+      "mediaUrl": "./uploads/media/1795996966702_tg_fd6100297e.mp4",
+      "thumbnailUrl": "./uploads/thumbs/work_381aebbf5f.jpg",
+      "vttUrl": "./uploads/subtitles/work_381aebbf5f.vtt",
+      "burnedVideoUrl": "",
+      "durationSec": 66,
+      "isDemo": false
+    },
+    {
+      "id": "work_df690360d0",
+      "title": "Echoes of Innocence: Cinematic AI Character Animation",
+      "category": "AI Animation",
+      "description": "This project showcases advanced AI-driven character design and emotive storytelling, blending cinematic lighting with expressive facial animation to capture profound human moments. Our studio leverages cutting-edge generative tools to create high-fidelity, Pixar-style visuals that resonate deeply with global audiences across educational and social platforms.",
+      "tags": [
+        "AI Animation",
+        "Character Design",
+        "Cinematic Storytelling",
+        "3D Visuals",
+        "Emotional Narrative"
+      ],
+      "mediaType": "video",
+      "mediaUrl": "./uploads/media/1795996925852_tg_88963bba59.mp4",
+      "thumbnailUrl": "./uploads/thumbs/work_df690360d0.jpg",
+      "vttUrl": "./uploads/subtitles/work_df690360d0.vtt",
+      "burnedVideoUrl": "",
+      "durationSec": 153,
+      "isDemo": false
+    },
+    {
+      "id": "work_7a062b2fd6",
+      "title": "Celestial Wonders: A Cinematic Stargazing Journey",
+      "category": "AI Animation",
+      "description": "This enchanting AI-driven animation captures the wonder of childhood curiosity, blending Pixar-style character design with breathtakingly lit architectural landscapes. Our studio utilizes advanced neural rendering to create emotive storytelling experiences that resonate with global audiences through superior lighting and fluid motion.",
+      "tags": [
+        "3D Animation",
+        "Character Design",
+        "Cinematic Lighting",
+        "Storytelling"
+      ],
+      "mediaType": "video",
+      "mediaUrl": "./uploads/media/1795996876960_tg_bd0ed74d63.mp4",
+      "thumbnailUrl": "./uploads/thumbs/work_7a062b2fd6.jpg",
+      "vttUrl": "./uploads/subtitles/work_7a062b2fd6.vtt",
+      "burnedVideoUrl": "",
+      "durationSec": 144,
+      "isDemo": false
+    }
+  ],
+  "exportedAt": "2026-11-30T00:04:41.638Z"
+}

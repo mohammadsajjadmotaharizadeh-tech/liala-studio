@@ -1,0 +1,261 @@
+import { loadDb, updateDb, newId, logActivity } from './store.js';
+import { fallbackScoreLead, scoreLeadWithAi } from './gemini.js';
+import { telegramManager } from './telegramUserbot.js';
+
+const HEADERS = {
+  'User-Agent': 'SajjadAIMarketingOS/1.0 (+https://github.com/local-studio)',
+  Accept: 'application/json, text/html, application/xml;q=0.9, */*;q=0.8',
+};
+
+const RELEVANT_KEYWORDS = /(video|animation|animated|poster|key visual|flyer|ai |commercial|ugc|reels|tiktok|shorts|motion|3d|thumbnail|ad creative|تیزر|انیمیشن|پوستر|تدوین|موشن|هوش مصنوعی)/i;
+
+async function fetchWithTimeout(url, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { headers: HEADERS, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchRedditSource(source) {
+  const res = await fetchWithTimeout(source.url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const posts = data?.data?.children || [];
+  return posts
+    .map((p) => p.data)
+    .filter((p) => p && !p.stickied)
+    .map((p) => ({
+      externalId: `reddit_${p.id}`,
+      sourceId: source.id,
+      sourceName: source.name,
+      region: source.region || 'international',
+      title: p.title || 'Untitled Reddit Post',
+      description: (p.selftext || '').slice(0, 2000),
+      url: `https://www.reddit.com${p.permalink}`,
+      budget: extractBudget(`${p.title} ${p.selftext || ''}`),
+      postedAt: p.created_utc ? new Date(p.created_utc * 1000).toISOString() : new Date().toISOString(),
+    }));
+}
+
+async function fetchRemotiveSource(source) {
+  const res = await fetchWithTimeout(source.url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const jobs = data?.jobs || [];
+  return jobs
+    .filter((j) => RELEVANT_KEYWORDS.test(`${j.title} ${j.description || ''} ${(j.tags || []).join(' ')}`))
+    .slice(0, 20)
+    .map((j) => ({
+      externalId: `remotive_${j.id}`,
+      sourceId: source.id,
+      sourceName: source.name,
+      region: 'international',
+      title: `${j.title} — ${j.company_name}`,
+      description: stripHtml(j.description || '').slice(0, 1800),
+      url: j.url,
+      budget: j.salary || '',
+      postedAt: j.publication_date || new Date().toISOString(),
+    }));
+}
+
+async function fetchRemoteOkSource(source) {
+  const res = await fetchWithTimeout(source.url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const jobs = Array.isArray(data) ? data.slice(1) : [];
+  return jobs
+    .filter((j) => RELEVANT_KEYWORDS.test(`${j.position || ''} ${j.description || ''} ${(j.tags || []).join(' ')}`))
+    .slice(0, 20)
+    .map((j) => ({
+      externalId: `remoteok_${j.id}`,
+      sourceId: source.id,
+      sourceName: source.name,
+      region: 'international',
+      title: `${j.position || 'Creative Role'} — ${j.company || 'Remote'}`,
+      description: stripHtml(j.description || '').slice(0, 1800),
+      url: j.url || `https://remoteok.com/remote-jobs/${j.id}`,
+      budget: j.salary_min ? `$${j.salary_min}-$${j.salary_max || j.salary_min}` : '',
+      postedAt: j.date || new Date().toISOString(),
+    }));
+}
+
+async function fetchRssSource(source) {
+  const res = await fetchWithTimeout(source.url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const xml = await res.text();
+  const items = [];
+  const itemMatches = xml.matchAll(/<item>([\s\S]*?)<\/item>/gi);
+  for (const m of itemMatches) {
+    const block = m[1];
+    const title = decodeEntities(extractTag(block, 'title'));
+    const link = decodeEntities(extractTag(block, 'link'));
+    const desc = stripHtml(decodeEntities(extractTag(block, 'description')));
+    if (!title || !link) continue;
+    items.push({
+      externalId: `rss_${Buffer.from(link).toString('base64').slice(0, 24)}`,
+      sourceId: source.id,
+      sourceName: source.name,
+      region: source.region || 'international',
+      title,
+      description: desc.slice(0, 1800),
+      url: link,
+      budget: extractBudget(`${title} ${desc}`),
+      postedAt: new Date().toISOString(),
+    });
+  }
+  return items.slice(0, 25);
+}
+
+async function fetchHtmlLinksSource(source) {
+  const res = await fetchWithTimeout(source.url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} (site may require browser/auth)`);
+  const html = await res.text();
+  if (/cf-browser-verification|captcha|just a moment/i.test(html)) {
+    throw new Error('Protected by anti-bot challenge; open directly in browser or use RSS/Telegram feed.');
+  }
+
+  const baseOrigin = new URL(source.url).origin;
+  const items = [];
+  const seen = new Set();
+  const linkRegex = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+
+  for (const m of html.matchAll(linkRegex)) {
+    const href = m[1];
+    const text = stripHtml(decodeEntities(m[2])).replace(/\s+/g, ' ').trim();
+    if (!text || text.length < 15 || text.length > 140) continue;
+    if (!/(project|job|پروژه|استخدام|video|animation|poster|design|تیزر|انیمیشن|پوستر|طراحی|هوش)/i.test(`${href} ${text}`)) {
+      continue;
+    }
+    let fullUrl;
+    try {
+      fullUrl = new URL(href, baseOrigin).toString();
+    } catch {
+      continue;
+    }
+    if (seen.has(fullUrl)) continue;
+    seen.add(fullUrl);
+    items.push({
+      externalId: `web_${Buffer.from(fullUrl).toString('base64').slice(0, 24)}`,
+      sourceId: source.id,
+      sourceName: source.name,
+      region: source.region || 'iran',
+      title: text,
+      description: `Discovered on ${source.name}. Click link to review full project brief.`,
+      url: fullUrl,
+      budget: extractBudget(text),
+      postedAt: new Date().toISOString(),
+    });
+    if (items.length >= 15) break;
+  }
+
+  return items;
+}
+
+function extractTag(xml, tag) {
+  const m = xml.match(new RegExp(`<${tag}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${tag}>|<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+  return (m?.[1] || m?.[2] || '').trim();
+}
+
+function stripHtml(html) {
+  return String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function decodeEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+function extractBudget(text) {
+  const m = String(text || '').match(/(\$[\d,]+(?:\s*-\s*\$?[\d,]+)?|\d+\s*(?:USD|USDT|EUR|تومان|میلیون))/i);
+  return m ? m[0] : '';
+}
+
+export async function runProjectRadar({ useAiScoring = true } = {}) {
+  const db = await loadDb();
+  const profile = db.profiles.find((p) => p.id === db.activeProfileId) || db.profiles[0];
+  const enabledSources = (db.radarSources || []).filter((s) => s.enabled);
+
+  const rawLeads = [];
+  const sourceResults = [];
+
+  for (const source of enabledSources) {
+    try {
+      let items = [];
+      if (source.type === 'reddit') items = await fetchRedditSource(source);
+      else if (source.type === 'remotive') items = await fetchRemotiveSource(source);
+      else if (source.type === 'remoteok') items = await fetchRemoteOkSource(source);
+      else if (source.type === 'rss') items = await fetchRssSource(source);
+      else if (source.type === 'html-links') items = await fetchHtmlLinksSource(source);
+
+      rawLeads.push(...items);
+      sourceResults.push({ id: source.id, name: source.name, ok: true, found: items.length });
+    } catch (err) {
+      sourceResults.push({ id: source.id, name: source.name, ok: false, error: err.message });
+    }
+  }
+
+  // Also scan Telegram watch channels if Userbot is connected
+  if (telegramManager.getStatus().connected && (db.telegramWatchChannels || []).length > 0) {
+    const tgItems = await telegramManager.scanWatchChannels(db.telegramWatchChannels, 20);
+    for (const item of tgItems) {
+      if (item._error) {
+        sourceResults.push({ id: item.sourceName, name: `Telegram ${item.sourceName}`, ok: false, error: item.error });
+      } else {
+        rawLeads.push(item);
+      }
+    }
+  }
+
+  const existingIds = new Set((db.leads || []).map((l) => l.externalId || l.url));
+  const freshLeads = rawLeads.filter((l) => !existingIds.has(l.externalId) && !existingIds.has(l.url));
+
+  // Score top candidates (AI for top 8 candidates if enabled, fast heuristic for the rest)
+  const scoredLeads = [];
+  let aiBudgetUsed = 0;
+
+  for (const lead of freshLeads) {
+    const quick = fallbackScoreLead(lead);
+    let ai = quick;
+    if (useAiScoring && quick.score >= 45 && aiBudgetUsed < 8) {
+      aiBudgetUsed += 1;
+      ai = await scoreLeadWithAi({ lead, profile });
+    }
+    scoredLeads.push({
+      id: newId('lead'),
+      profileId: profile.id,
+      status: 'new', // new | quoted | contacted | won | archived
+      ...lead,
+      score: ai.score ?? quick.score,
+      matchedServiceId: ai.matchedServiceId || quick.matchedServiceId,
+      aiSummary: ai.summary || lead.title,
+      recommendedPriceUsd: ai.recommendedPriceUsd || quick.recommendedPriceUsd,
+      canDeliverRemotelyFromIran: ai.canDeliverRemotelyFromIran ?? true,
+      discoveredAt: new Date().toISOString(),
+    });
+  }
+
+  scoredLeads.sort((a, b) => b.score - a.score);
+
+  await updateDb((mutDb) => {
+    mutDb.leads = [...scoredLeads, ...(mutDb.leads || [])].slice(0, 250);
+    logActivity(
+      mutDb,
+      'radar',
+      `Radar scan complete: ${scoredLeads.length} new leads discovered across ${sourceResults.filter((s) => s.ok).length} active sources.`
+    );
+  });
+
+  return {
+    added: scoredLeads.length,
+    duplicatesSkipped: rawLeads.length - freshLeads.length,
+    sourceResults,
+    topNewLeads: scoredLeads.slice(0, 10),
+  };
+}

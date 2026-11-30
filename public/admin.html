@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sajjad AI Marketing OS — Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #090c12;
+      --sidebar: #0e131d;
+      --surface: #131926;
+      --surface-2: #1a2234;
+      --border: rgba(255,255,255,0.09);
+      --text: #f3f5f9;
+      --muted: #94a3b8;
+      --accent: #7c5cff;
+      --ok: #00d4aa;
+      --warn: #ffb020;
+      --err: #ff5c77;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text); display: flex; min-height: 100vh; }
+    h1, h2, h3 { font-family: 'Space Grotesk', sans-serif; margin-top: 0; }
+    .sidebar {
+      width: 255px; background: var(--sidebar); border-right: 1px solid var(--border);
+      padding: 20px 14px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;
+    }
+    .logo { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 1.08rem; padding: 6px 10px 16px; display: flex; align-items: center; gap: 8px; }
+    .logo-dot { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--ok)); }
+    .nav-btn {
+      text-align: left; background: transparent; border: none; color: var(--muted);
+      padding: 11px 12px; border-radius: 10px; font: inherit; font-weight: 500; cursor: pointer; font-size: 0.92rem;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.05); color: var(--text); }
+    .nav-btn.active { background: rgba(124,92,255,0.18); color: #fff; border: 1px solid rgba(124,92,255,0.35); }
+    .main { flex: 1; padding: 26px 32px; overflow-y: auto; max-width: 1280px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; border: 1px solid var(--border); background: var(--surface); }
+    .badge.ok { border-color: rgba(0,212,170,0.4); color: var(--ok); }
+    .badge.warn { border-color: rgba(255,176,32,0.4); color: var(--warn); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 5px; font-weight: 500; }
+    input, select, textarea {
+      width: 100%; padding: 10px 12px; border-radius: 9px; background: var(--surface-2);
+      border: 1px solid var(--border); color: var(--text); font: inherit; font-size: 0.9rem; margin-bottom: 12px;
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 9px 15px; border-radius: 9px; font: inherit; font-weight: 600; font-size: 0.86rem;
+      border: 1px solid transparent; cursor: pointer; text-decoration: none;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-ok { background: rgba(0,212,170,0.16); border-color: rgba(0,212,170,0.4); color: var(--ok); }
+    .btn-ghost { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+    .btn-danger { background: rgba(255,92,119,0.16); border-color: rgba(255,92,119,0.4); color: var(--err); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .item-box {
+      padding: 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); margin-bottom: 12px;
+    }
+    .muted { color: var(--muted); font-size: 0.86rem; }
+    .score-pill { font-weight: 700; padding: 3px 9px; border-radius: 7px; font-size: 0.78rem; background: rgba(0,212,170,0.15); color: var(--ok); }
+    #globalNotice {
+      position: fixed; bottom: 18px; right: 18px; max-width: 420px; padding: 12px 16px; border-radius: 10px;
+      background: #1a2438; border: 1px solid var(--accent); color: #fff; display: none; z-index: 99; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    @media (max-width: 820px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; flex-direction: row; overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="logo"><span class="logo-dot"></span><span>AI Marketing OS</span></div>
+    <button class="nav-btn active" onclick="showTab('overview', this)">Overview & Phase</button>
+    <button class="nav-btn" onclick="showTab('portfolio', this)">Portfolio & Subtitles</button>
+    <button class="nav-btn" onclick="showTab('telegram', this)">Telegram & Channel</button>
+    <button class="nav-btn" onclick="showTab('radar', this)">Project Radar</button>
+    <button class="nav-btn" onclick="showTab('outreach', this)">Pricing & Outreach</button>
+    <button class="nav-btn" onclick="showTab('settings', this)">API Keys & Profile</button>
+    <div style="margin-top:auto;padding-top:14px;border-top:1px solid var(--border)">
+      <a href="/" target="_blank" class="btn btn-ghost" style="width:100%">Open Public Portfolio ↗</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h2 style="margin:0" id="headerTitle">Phase 1 Command Center</h2>
+        <div class="muted" id="headerSub">International AI Video, Animation & Poster Marketing Engine</div>
+      </div>
+      <div class="row" id="healthBadges"></div>
+    </div>
+
+    <!-- OVERVIEW -->
+    <section id="tab-overview" class="section active">
+      <div class="grid-4" id="kpiCards"></div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Active Business Phase</h3>
+          <p class="muted">Switch between Phase 1 (AI Content, Posters & Videos) and Phase 2 (Accounting Software) anytime.</p>
+          <label for="phaseSelect">Active Profile</label>
+          <select id="phaseSelect"></select>
+          <button class="btn btn-primary" onclick="switchProfile()">Switch Active Phase</button>
+        </div>
+        <div class="card">
+          <h3>Recent Activity Log</h3>
+          <div id="activityList" style="max-height:240px;overflow-y:auto"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PORTFOLIO & SUBTITLES -->
+    <section id="tab-portfolio" class="section">
+      <div class="card">
+        <h3>Upload Work (Auto-Categorize + Auto-Subtitles)</h3>
+        <form id="uploadForm">
+          <div class="grid-2">
+            <div>
+              <label>Video or Image File (MP4, MOV, PNG, JPG, WEBP)</label>
+              <input type="file" id="upFile" accept="video/*,image/*" required />
+              <label>Optional Override Title (leave blank for AI title)</label>
+              <input id="upTitle" placeholder="Leave empty to let Gemini name it" />
+              <label>Category Override (optional)</label>
+              <select id="upCategory"><option value="">Auto-detect with AI</option></select>
+            </div>
+            <div>
+              <label>Creator Notes / Context (helps Gemini write better copy)</label>
+              <textarea id="upNotes" rows="3" placeholder="e.g., 30s photorealistic skincare commercial made with Kling + Runway, target beauty brands"></textarea>
+              <div class="row" style="margin-bottom:14px">
+                <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer">
+                  <input type="checkbox" id="upAutoCat" checked style="width:auto;margin:0" /> AI Categorize & Copy
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer">
+                  <input type="checkbox" id="upAutoSub" checked style="width:auto;margin:0" /> Auto-Generate English Subtitles (Video)
+                </label>
+              </div>
+              <button type="submit" class="btn btn-primary">Upload & Process Asset</button>
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="card">
+        <h3>Categorized Portfolio & Subtitle Studio</h3>
+        <div id="adminPortfolioList"></div>
+      </div>
+    </section>
+
+    <!-- TELEGRAM USERBOT & CHANNEL -->
+    <section id="tab-telegram" class="section">
+      <div class="card">
+        <h3>⚡ Fast Mode: Connect Telegram Bot (@BotFather) — Recommended!</h3>
+        <p class="muted">No <code>my.telegram.org</code> needed! Create a bot in <strong>@BotFather</strong> (<code>/newbot</code>), add it as <strong>Administrator</strong> in your Telegram channel, paste the Bot Token below, then every video/poster you drop in your channel can be synced directly to your website.</p>
+        <div id="botStatusBox" class="item-box"></div>
+        <div class="row">
+          <input id="botToken" type="password" placeholder="123456789:AAH..." style="flex:2;min-width:260px;margin:0" />
+          <button class="btn btn-primary" onclick="connectBot()">Connect Bot Token</button>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer">
+            <input type="checkbox" id="botCleanRepost" checked style="width:auto;margin:0" /> Clean Repost (Remove "Forwarded from")
+          </label>
+          <button class="btn btn-ok" id="botSyncBtn" onclick="syncFromBot()">Sync Channel Posts → Website</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>1. Connect Personal Telegram (Userbot)</h3>
+          <p class="muted">Uses official Telegram MTProto (GramJS). Get your API ID & Hash from <strong>my.telegram.org</strong>.</p>
+          <div id="tgStatusBox" class="item-box"></div>
+          <div id="tgAuthStep1">
+            <label>API ID</label>
+            <input id="tgApiId" placeholder="12345678" />
+            <label>API Hash</label>
+            <input id="tgApiHash" placeholder="abcdef1234567890..." />
+            <label>Phone Number (with country code)</label>
+            <input id="tgPhone" placeholder="+98912..." />
+            <button class="btn btn-primary" onclick="tgStartAuth()">Send Login Code</button>
+          </div>
+          <div id="tgAuthStep2" style="display:none">
+            <label>Telegram Verification Code</label>
+            <input id="tgCode" placeholder="12345" />
+            <button class="btn btn-primary" onclick="tgSubmitCode()">Verify Code</button>
+          </div>
+          <div id="tgAuthStep3" style="display:none">
+            <label>2FA Cloud Password</label>
+            <input id="tgPassword" type="password" placeholder="Your Telegram 2FA password" />
+            <button class="btn btn-primary" onclick="tgSubmitPassword()">Unlock Session</button>
+          </div>
+          <button id="tgDisconnectBtn" class="btn btn-danger" style="display:none;margin-top:8px" onclick="tgDisconnect()">Disconnect Session</button>
+        </div>
+
+        <div class="card">
+          <h3>2. Create Telegram Channel Automatically</h3>
+          <p class="muted">Create your English international showcase channel directly from here once connected.</p>
+          <label>Channel Title</label>
+          <input id="chTitle" placeholder="Sajjad AI Studio — Commercials & Reels" />
+          <label>Public Username (optional, without @)</label>
+          <input id="chUser" placeholder="sajjadaistudio" />
+          <label>Channel Description</label>
+          <textarea id="chAbout" rows="2" placeholder="Photorealistic AI Videos, Animation & Posters for Global Brands. DM for instant quote."></textarea>
+          <button class="btn btn-ok" onclick="createChannel()">Create Telegram Channel Now</button>
+          <div id="channelsList" style="margin-top:16px"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>3. Import Works FROM Telegram Channel → Website</h3>
+        <p class="muted">Upload your videos & posters to your Telegram channel, then click below to automatically download them, categorize with Gemini AI, generate English subtitles, and publish to your website.</p>
+        <div class="row">
+          <input id="syncPeer" placeholder="https://t.me/+... or @channelusername" style="flex:2;min-width:260px;margin:0" />
+          <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer">
+            <input type="checkbox" id="syncAutoCat" checked style="width:auto;margin:0" /> AI Categorize
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer">
+            <input type="checkbox" id="syncAutoSub" checked style="width:auto;margin:0" /> AI Subtitles
+          </label>
+          <button class="btn btn-primary" id="syncBtn" onclick="syncFromTelegram()">Sync Channel → Website</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>4. Monitor Telegram Project Channels</h3>
+        <p class="muted">Add public Telegram project/freelance channels (`@channelname`) to scan during Radar runs.</p>
+        <div class="row">
+          <input id="watchHandle" placeholder="@freelance_projects or @remotejobs" style="max-width:340px;margin:0" />
+          <button class="btn btn-primary" onclick="addWatchChannel()">Add Watch Channel</button>
+        </div>
+        <div id="watchList" class="row" style="margin-top:12px"></div>
+      </div>
+    </section>
+
+    <!-- PROJECT RADAR -->
+    <section id="tab-radar" class="section">
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <h3 style="margin-bottom:4px">Global & Domestic Project Radar</h3>
+            <div class="muted">Scans public freelance boards (Reddit, Remotive, RemoteOK, Ponisha/Karlancer public feeds & Telegram channels).</div>
+          </div>
+          <button class="btn btn-primary" id="scanBtn" onclick="runScan()">Scan All Sources Now</button>
+        </div>
+        <div id="scanReport" style="margin-top:12px"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Add Lead Manually (LinkedIn / Discord / WhatsApp)</h3>
+          <label>Project Title</label>
+          <input id="manTitle" placeholder="Need 30s AI product commercial for skincare brand" />
+          <label>Source / Platform</label>
+          <input id="manSource" value="LinkedIn Direct" />
+          <label>Brief / Description</label>
+          <textarea id="manDesc" rows="2" placeholder="Paste the client post or message..."></textarea>
+          <button class="btn btn-ok" onclick="addManualLead()">Score & Add Lead</button>
+        </div>
+
+        <div class="card">
+          <h3>Radar Sources</h3>
+          <div id="sourcesList" style="max-height:220px;overflow-y:auto"></div>
+          <div class="row" style="margin-top:10px">
+            <input id="srcName" placeholder="Source name" style="flex:1;margin:0" />
+            <select id="srcType" style="width:130px;margin:0">
+              <option value="rss">RSS</option>
+              <option value="reddit">Reddit JSON</option>
+              <option value="html-links">Public HTML</option>
+            </select>
+            <input id="srcUrl" placeholder="https://..." style="flex:2;margin:0" />
+            <button class="btn btn-ghost" onclick="addRadarSource()">Add</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Discovered & Inbound Leads</h3>
+        <div id="leadsList"></div>
+      </div>
+    </section>
+
+    <!-- PRICING & OUTREACH -->
+    <section id="tab-outreach" class="section">
+      <div class="card">
+        <h3>Outreach & Proposal Approval Queue</h3>
+        <p class="muted">Review, edit, copy, or send AI-written English proposals directly via your Telegram Userbot.</p>
+        <div id="outreachList"></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="tab-settings" class="section">
+      <div class="grid-2">
+        <div class="card">
+          <h3>API Keys & Security</h3>
+          <label>Gemini API Key (AI Copy, Subtitles, Scoring, Proposals)</label>
+          <input id="setGeminiKey" type="password" placeholder="AIza..." />
+          <label>Gemini Model</label>
+          <input id="setGeminiModel" value="gemini-3-flash-preview" />
+          <label>Optional Admin PIN (leave blank for open local access)</label>
+          <input id="setAdminPin" type="password" placeholder="Optional PIN" />
+          <div class="row">
+            <button class="btn btn-primary" onclick="saveSettings()">Save API Settings</button>
+            <button class="btn btn-ok" onclick="testGemini()">Test Gemini Key</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Public Studio Branding (English)</h3>
+          <label>Studio / Brand Name</label>
+          <input id="profName" />
+          <label>Hero Tagline</label>
+          <input id="profTagline" />
+          <label>Bio</label>
+          <textarea id="profBio" rows="2"></textarea>
+          <label>Telegram Handle (e.g. @yourstudio)</label>
+          <input id="profTg" />
+          <label>Contact Email</label>
+          <input id="profEmail" />
+          <button class="btn btn-ok" onclick="saveProfile()">Save Public Branding</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="globalNotice"></div>
+
+  <script>
+    let appState = null;
+    let adminPin = localStorage.getItem('sajjad_admin_pin') || '';
+
+    function notice(msg) {
+      const el = document.getElementById('globalNotice');
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => { el.style.display = 'none'; }, 4200);
+    }
+
+    async function api(url, opts = {}) {
+      const headers = { ...(opts.headers || {}) };
+      if (adminPin) headers['x-admin-pin'] = adminPin;
+      const res = await fetch(url, { ...opts, headers });
+      if (res.status === 401) {
+        const pin = prompt('Enter Admin PIN:');
+        if (pin !== null) {
+          adminPin = pin;
+          localStorage.setItem('sajjad_admin_pin', pin);
+          return api(url, opts);
+        }
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    window.showTab = function(name, btn) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tab-${name}`).classList.add('active');
+      if (btn) btn.classList.add('active');
+    };
+
+    async function refresh() {
+      appState = await api('/api/admin/state');
+      renderAll();
+    }
+
+    function renderAll() {
+      const s = appState;
+      const p = s.activeProfile;
+      document.getElementById('headerTitle').textContent = `Phase ${p.phase} — ${p.name}`;
+      document.getElementById('healthBadges').innerHTML = `
+        <span class="badge ${s.system.ffmpeg.available ? 'ok' : 'warn'}">FFmpeg: ${s.system.ffmpeg.available ? 'Ready' : 'Missing'}</span>
+        <span class="badge ${s.system.geminiConfigured ? 'ok' : 'warn'}">Gemini AI: ${s.system.geminiConfigured ? 'Connected' : 'Fallback Mode'}</span>
+        <span class="badge ${s.system.telegram.connected ? 'ok' : 'warn'}">Telegram: ${s.system.telegram.connected ? '@' + (s.system.telegram.me?.username || 'Connected') : 'Disconnected'}</span>
+      `;
+
+      document.getElementById('kpiCards').innerHTML = `
+        <div class="card"><div class="muted">Portfolio Items</div><h2 style="margin:6px 0 0">${s.portfolio.length}</h2></div>
+        <div class="card"><div class="muted">Discovered Leads</div><h2 style="margin:6px 0 0">${s.leads.length}</h2></div>
+        <div class="card"><div class="muted">Proposal Queue</div><h2 style="margin:6px 0 0">${s.outreach.length}</h2></div>
+        <div class="card"><div class="muted">Telegram Channels</div><h2 style="margin:6px 0 0">${s.channels.length}</h2></div>
+      `;
+
+      document.getElementById('phaseSelect').innerHTML = s.profiles.map(pr =>
+        `<option value="${pr.id}" ${pr.id === p.id ? 'selected' : ''}>Phase ${pr.phase}: ${escapeHtml(pr.name)}</option>`
+      ).join('');
+
+      document.getElementById('activityList').innerHTML = (s.activityLog || []).slice(0, 12).map(a =>
+        `<div class="item-box" style="padding:9px 12px;margin-bottom:8px"><strong>[${escapeHtml(a.kind)}]</strong> ${escapeHtml(a.message)}<div class="muted" style="font-size:0.75rem">${new Date(a.at).toLocaleString()}</div></div>`
+      ).join('') || '<div class="muted">No activity yet.</div>';
+
+      // Portfolio upload categories & list
+      const catSel = document.getElementById('upCategory');
+      catSel.innerHTML = '<option value="">Auto-detect with AI</option>' + (p.categories || []).map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+
+      document.getElementById('adminPortfolioList').innerHTML = s.portfolio.map(item => `
+        <div class="item-box">
+          <div class="row" style="justify-content:space-between">
+            <div>
+              <strong>${escapeHtml(item.title)}</strong>
+              <span class="badge" style="margin-left:8px">${escapeHtml(item.category)}</span>
+              ${item.vttUrl ? '<span class="badge ok" style="margin-left:6px">Subtitles Ready</span>' : ''}
+              ${item.burnedVideoUrl ? '<span class="badge ok" style="margin-left:6px">Burned MP4</span>' : ''}
+              ${item.isDemo ? '<span class="badge warn" style="margin-left:6px">Demo Placeholder</span>' : ''}
+            </div>
+            <div class="row">
+              ${item.mediaType === 'video' && item.localMediaPath ? `
+                <button class="btn btn-ghost" onclick="genSub('${item.id}', false)">AI SRT</button>
+                <button class="btn btn-ok" onclick="genSub('${item.id}', true)">AI SRT + Burn MP4</button>
+              ` : ''}
+              <button class="btn btn-primary" onclick="publishTg('${item.id}')">Post to Telegram</button>
+              <button class="btn btn-danger" onclick="delPortfolio('${item.id}')">Delete</button>
+            </div>
+          </div>
+          <p class="muted" style="margin:8px 0 0">${escapeHtml(item.description)}</p>
+        </div>
+      `).join('');
+
+      // Telegram section
+      const tg = s.system.telegram;
+      const bot = s.system.telegramBot || {};
+      document.getElementById('botStatusBox').innerHTML = bot.configured
+        ? `Connected Bot: <strong>@${escapeHtml(bot.username)}</strong> • Detected channels: ${(bot.knownChats || []).map(c => escapeHtml(c.title)).join(', ') || 'Post 1 message in your channel then click Sync'}`
+        : 'Bot not connected yet. Paste your @BotFather token below.';
+      document.getElementById('tgStatusBox').innerHTML = tg.connected
+        ? `Connected as <strong>${escapeHtml(tg.me?.firstName || '')}</strong> (@${escapeHtml(tg.me?.username || 'no-username')})`
+        : `Status: <strong>${escapeHtml(tg.authState)}</strong> ${tg.lastError ? '— ' + escapeHtml(tg.lastError) : ''}`;
+      document.getElementById('tgDisconnectBtn').style.display = tg.connected ? 'inline-flex' : 'none';
+      document.getElementById('channelsList').innerHTML = (s.channels || []).map(c =>
+        `<div class="item-box"><strong>${escapeHtml(c.title)}</strong> ${c.link ? `— <a href="${c.link}" target="_blank" style="color:var(--ok)">${c.link}</a>` : ''}</div>`
+      ).join('');
+      document.getElementById('watchList').innerHTML = (s.telegramWatchChannels || []).map(h =>
+        `<span class="badge">${escapeHtml(h)} <button onclick="delWatch('${encodeURIComponent(h)}')" style="background:none;border:none;color:var(--err);cursor:pointer;margin-left:4px">×</button></span>`
+      ).join('');
+
+      // Radar sources & leads
+      document.getElementById('sourcesList').innerHTML = (s.radarSources || []).map(src => `
+        <div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+          <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer">
+            <input type="checkbox" ${src.enabled ? 'checked' : ''} onchange="toggleSource('${src.id}', this.checked)" style="width:auto;margin:0" />
+            <span>${escapeHtml(src.name)} <span class="muted">(${src.region})</span></span>
+          </label>
+          <button class="btn btn-danger" style="padding:3px 8px;font-size:0.75rem" onclick="delSource('${src.id}')">×</button>
+        </div>
+      `).join('');
+
+      document.getElementById('leadsList').innerHTML = (s.leads || []).slice(0, 40).map(l => `
+        <div class="item-box">
+          <div class="row" style="justify-content:space-between">
+            <div>
+              <span class="score-pill">${l.score}% Fit</span>
+              <strong style="margin-left:8px">${escapeHtml(l.title)}</strong>
+              <span class="badge" style="margin-left:6px">${escapeHtml(l.sourceName)}</span>
+              ${l.budget ? `<span class="badge ok" style="margin-left:6px">${escapeHtml(l.budget)}</span>` : ''}
+            </div>
+            <div class="row">
+              ${l.url ? `<a class="btn btn-ghost" href="${l.url}" target="_blank">Open Post ↗</a>` : ''}
+              <button class="btn btn-primary" onclick="draftProposal('${l.id}')">Write Proposal & Price</button>
+            </div>
+          </div>
+          <p class="muted" style="margin:8px 0 0">${escapeHtml((l.description || '').slice(0, 260))}</p>
+        </div>
+      `).join('') || '<div class="muted">Click "Scan All Sources Now" to discover active projects.</div>';
+
+      // Outreach Queue
+      document.getElementById('outreachList').innerHTML = (s.outreach || []).map(o => `
+        <div class="item-box">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div><strong>${escapeHtml(o.leadTitle)}</strong> <span class="badge ok" style="margin-left:8px">$${o.quoteUsd}</span> <span class="badge" style="margin-left:6px">${o.status}</span></div>
+            <div class="row">
+              <button class="btn btn-ghost" onclick="copyOutreach('${o.id}')">Copy Text</button>
+              <button class="btn btn-ok" onclick="sendTgOutreach('${o.id}')">Send via Telegram</button>
+            </div>
+          </div>
+          <input id="sub_${o.id}" value="${escapeHtml(o.subject || '')}" placeholder="Subject" />
+          <textarea id="body_${o.id}" rows="5">${escapeHtml(o.body || '')}</textarea>
+          <div class="row">
+            <input id="peer_${o.id}" value="${escapeHtml(o.targetPeer || '')}" placeholder="Telegram @username or 'me' for Saved Messages" style="flex:1;margin:0" />
+            <button class="btn btn-ghost" onclick="saveOutreach('${o.id}')">Save Edits</button>
+          </div>
+        </div>
+      `).join('') || '<div class="muted">No proposals drafted yet. Click "Write Proposal & Price" on any lead.</div>';
+
+      // Settings profile fields
+      document.getElementById('setGeminiModel').value = s.system.geminiModel || 'gemini-3-flash-preview';
+      if (!document.getElementById('syncPeer').value) {
+        document.getElementById('syncPeer').value = p.channelUsername || p.telegramHandle || '';
+      }
+      document.getElementById('profName').value = p.name || '';
+      document.getElementById('profTagline').value = p.tagline || '';
+      document.getElementById('profBio').value = p.bio || '';
+      document.getElementById('profTg').value = p.telegramHandle || '';
+      document.getElementById('profEmail').value = p.contactEmail || '';
+    }
+
+    // Actions
+    window.switchProfile = async () => {
+      await api('/api/admin/profile', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ activeProfileId: document.getElementById('phaseSelect').value }) });
+      notice('Active phase switched.');
+      refresh();
+    };
+
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData();
+      fd.append('file', document.getElementById('upFile').files[0]);
+      fd.append('title', document.getElementById('upTitle').value);
+      fd.append('category', document.getElementById('upCategory').value);
+      fd.append('notes', document.getElementById('upNotes').value);
+      fd.append('autoCategorize', document.getElementById('upAutoCat').checked ? 'true' : 'false');
+      fd.append('autoSubtitle', document.getElementById('upAutoSub').checked ? 'true' : 'false');
+      notice('Uploading & processing with AI/FFmpeg...');
+      try {
+        const res = await api('/api/admin/portfolio/upload', { method:'POST', body: fd });
+        notice(res.subtitleError ? `Uploaded! Subtitle note: ${res.subtitleError}` : `Uploaded "${res.item.title}" successfully!`);
+        e.target.reset();
+        refresh();
+      } catch (err) { notice(err.message); }
+    });
+
+    window.genSub = async (id, burn) => {
+      notice(burn ? 'Generating English SRT & burning onto MP4 (FFmpeg)...' : 'Generating English SRT subtitles...');
+      try {
+        await api(`/api/admin/portfolio/${id}/subtitle`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ targetLanguage:'English', burn }) });
+        notice('Subtitles ready!');
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.publishTg = async (id) => {
+      const peer = prompt('Target Telegram channel (@username) or leave blank for studio channel / Saved Messages:', appState.activeProfile.channelUsername || 'me');
+      if (peer === null) return;
+      try {
+        await api(`/api/admin/telegram/publish/${id}`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ channelPeer: peer, siteUrl: location.origin }) });
+        notice('Published to Telegram!');
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.delPortfolio = async (id) => {
+      await api(`/api/admin/portfolio/${id}`, { method:'DELETE' });
+      notice('Deleted item.');
+      refresh();
+    };
+
+    window.connectBot = async () => {
+      try {
+        const res = await api('/api/admin/telegram/bot/connect', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ token: document.getElementById('botToken').value })
+        });
+        notice(`Bot @${res.bot.username} connected! Add it as Admin in your channel.`);
+        document.getElementById('botToken').value = '';
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.syncFromBot = async () => {
+      const btn = document.getElementById('botSyncBtn');
+      btn.disabled = true; btn.textContent = 'Syncing...';
+      notice('Checking channel posts via Bot & processing with Gemini AI...');
+      try {
+        const res = await api('/api/admin/telegram/bot/sync', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({
+            autoCategorize: true,
+            autoSubtitle: true,
+            cleanRepostInChannel: document.getElementById('botCleanRepost').checked,
+            siteUrl: location.origin
+          })
+        });
+        const warnTxt = (res.warnings || []).length ? ` Warnings: ${res.warnings.join(' | ')}` : '';
+        notice(`Checked ${res.updatesCount} updates, imported ${res.importedCount} new works to Website!${warnTxt}`);
+        refresh();
+      } catch (err) { notice(err.message); }
+      finally { btn.disabled = false; btn.textContent = 'Sync Channel Posts → Website'; }
+    };
+
+    window.tgStartAuth = async () => {
+      try {
+        const res = await api('/api/admin/telegram/auth/start', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ apiId: document.getElementById('tgApiId').value, apiHash: document.getElementById('tgApiHash').value, phoneNumber: document.getElementById('tgPhone').value })
+        });
+        if (res.step === 'NEED_CODE') {
+          document.getElementById('tgAuthStep2').style.display = 'block';
+          notice('Check Telegram for your login code!');
+        } else if (res.step === 'CONNECTED') {
+          notice('Telegram connected!');
+          refresh();
+        }
+      } catch (err) { notice(err.message); }
+    };
+
+    window.tgSubmitCode = async () => {
+      try {
+        const res = await api('/api/admin/telegram/auth/code', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ code: document.getElementById('tgCode').value }) });
+        if (res.step === 'NEED_2FA') {
+          document.getElementById('tgAuthStep3').style.display = 'block';
+          notice('Enter your 2FA Cloud Password.');
+        } else {
+          notice('Telegram connected!');
+          refresh();
+        }
+      } catch (err) { notice(err.message); }
+    };
+
+    window.tgSubmitPassword = async () => {
+      try {
+        await api('/api/admin/telegram/auth/password', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ password: document.getElementById('tgPassword').value }) });
+        notice('Telegram connected!');
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.tgDisconnect = async () => {
+      await api('/api/admin/telegram/disconnect', { method:'POST' });
+      notice('Disconnected.');
+      refresh();
+    };
+
+    window.createChannel = async () => {
+      try {
+        const res = await api('/api/admin/telegram/channels/create', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ title: document.getElementById('chTitle').value, username: document.getElementById('chUser').value, about: document.getElementById('chAbout').value })
+        });
+        notice(`Channel "${res.channel.title}" created!`);
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.addWatchChannel = async () => {
+      try {
+        await api('/api/admin/telegram/watch', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ handle: document.getElementById('watchHandle').value }) });
+        document.getElementById('watchHandle').value = '';
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.delWatch = async (h) => {
+      await api(`/api/admin/telegram/watch/${h}`, { method:'DELETE' });
+      refresh();
+    };
+
+    window.runScan = async () => {
+      const btn = document.getElementById('scanBtn');
+      btn.disabled = true; btn.textContent = 'Scanning...';
+      try {
+        const res = await api('/api/admin/radar/scan', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ useAiScoring: true }) });
+        document.getElementById('scanReport').innerHTML = `<div class="item-box">Added <strong>${res.added}</strong> new leads (${res.duplicatesSkipped} duplicates skipped). Sources: ${res.sourceResults.map(s => `${escapeHtml(s.name)}: ${s.ok ? s.found + ' ok' : s.error}`).join(' | ')}</div>`;
+        refresh();
+      } catch (err) { notice(err.message); }
+      finally { btn.disabled = false; btn.textContent = 'Scan All Sources Now'; }
+    };
+
+    window.addManualLead = async () => {
+      try {
+        await api('/api/admin/leads/manual', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ title: document.getElementById('manTitle').value, sourceName: document.getElementById('manSource').value, description: document.getElementById('manDesc').value }) });
+        document.getElementById('manTitle').value = ''; document.getElementById('manDesc').value = '';
+        notice('Manual lead scored and added!');
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.toggleSource = async (id, enabled) => {
+      await api(`/api/admin/radar/sources/${id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ enabled }) });
+    };
+
+    window.addRadarSource = async () => {
+      try {
+        await api('/api/admin/radar/sources', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ name: document.getElementById('srcName').value, type: document.getElementById('srcType').value, url: document.getElementById('srcUrl').value }) });
+        document.getElementById('srcName').value = ''; document.getElementById('srcUrl').value = '';
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.delSource = async (id) => {
+      await api(`/api/admin/radar/sources/${id}`, { method:'DELETE' });
+      refresh();
+    };
+
+    window.draftProposal = async (leadId) => {
+      notice('Generating tailored English proposal & quote...');
+      try {
+        await api('/api/admin/outreach/draft', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ leadId }) });
+        notice('Proposal drafted! Check Pricing & Outreach tab.');
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.saveOutreach = async (id) => {
+      await api(`/api/admin/outreach/${id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ subject: document.getElementById(`sub_${id}`).value, body: document.getElementById(`body_${id}`).value, targetPeer: document.getElementById(`peer_${id}`).value }) });
+      notice('Draft saved.');
+      refresh();
+    };
+
+    window.copyOutreach = async (id) => {
+      const text = `${document.getElementById(`sub_${id}`).value}\n\n${document.getElementById(`body_${id}`).value}`;
+      await navigator.clipboard.writeText(text);
+      notice('Proposal copied to clipboard!');
+    };
+
+    window.sendTgOutreach = async (id) => {
+      const peer = document.getElementById(`peer_${id}`).value || 'me';
+      try {
+        await saveOutreach(id);
+        await api(`/api/admin/outreach/${id}/send-telegram`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ peer }) });
+        notice(`Sent to Telegram (${peer})!`);
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.saveSettings = async () => {
+      try {
+        await api('/api/admin/secrets', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ geminiApiKey: document.getElementById('setGeminiKey').value, geminiModel: document.getElementById('setGeminiModel').value, adminPin: document.getElementById('setAdminPin').value }) });
+        notice('API settings saved!');
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.testGemini = async () => {
+      notice('Testing Gemini API key...');
+      try {
+        const res = await api('/api/admin/gemini/test', { method:'POST' });
+        notice(res.message);
+      } catch (err) { notice('Gemini error: ' + err.message); }
+    };
+
+    window.syncFromTelegram = async () => {
+      const btn = document.getElementById('syncBtn');
+      btn.disabled = true; btn.textContent = 'Syncing...';
+      notice('Importing media from Telegram channel to website...');
+      try {
+        const res = await api('/api/admin/telegram/sync-to-site', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({
+            channelPeer: document.getElementById('syncPeer').value,
+            autoCategorize: document.getElementById('syncAutoCat').checked,
+            autoSubtitle: document.getElementById('syncAutoSub').checked
+          })
+        });
+        notice(`Scanned ${res.scannedPosts} media posts, imported ${res.importedCount} new works to Website!`);
+        refresh();
+      } catch (err) { notice(err.message); }
+      finally { btn.disabled = false; btn.textContent = 'Sync Channel → Website'; }
+    };
+
+    window.saveProfile = async () => {
+      try {
+        await api('/api/admin/profile', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ patch: { name: document.getElementById('profName').value, tagline: document.getElementById('profTagline').value, bio: document.getElementById('profBio').value, telegramHandle: document.getElementById('profTg').value, contactEmail: document.getElementById('profEmail').value } }) });
+        notice('Public studio branding updated!');
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    refresh();
+  </script>
+</body>
+</html>
