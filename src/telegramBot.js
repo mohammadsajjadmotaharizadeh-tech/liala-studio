@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { loadSecrets, saveSecrets, loadDb, updateDb, newId, logActivity, UPLOADS_DIR } from './store.js';
+import { probeMedia } from './ffmpeg.js';
 
 const TG_API = 'https://api.telegram.org';
 
@@ -192,7 +193,13 @@ export async function sendPortfolioViaBot({ chatId, item, filePath, siteUrl = ''
       const blob = new Blob([buf]);
       const field = item.mediaType === 'video' ? 'video' : 'photo';
       const endpoint = item.mediaType === 'video' ? 'sendVideo' : 'sendPhoto';
-      if (item.mediaType === 'video') form.append('supports_streaming', 'true');
+      if (item.mediaType === 'video') {
+        form.append('supports_streaming', 'true');
+        const meta = await probeMedia(path.resolve(filePath));
+        if (meta.width > 0) form.append('width', String(meta.width));
+        if (meta.height > 0) form.append('height', String(meta.height));
+        if (meta.durationSec > 0) form.append('duration', String(meta.durationSec));
+      }
       form.append(field, blob, path.basename(filePath));
 
       const res = await fetch(`${TG_API}/bot${secrets.telegramBotToken}/${endpoint}`, {

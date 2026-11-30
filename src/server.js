@@ -154,7 +154,7 @@ export async function createApp() {
       if (syncBusy) return;
       syncBusy = true;
       try {
-        await runBotSyncJob({ autoCategorize: true, autoSubtitle: true, cleanRepostInChannel: true });
+        await runBotSyncJob({ autoCategorize: true, autoSubtitle: true, cleanRepostInChannel: false });
       } catch {
         // silent background tick
       } finally {
