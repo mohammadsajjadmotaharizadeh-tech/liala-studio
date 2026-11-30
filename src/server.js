@@ -41,6 +41,7 @@ import {
   deleteChannelMessage,
 } from './telegramBot.js';
 import { runProjectRadar } from './radar.js';
+import { extractEmails, sendOutreachEmail, autoOutreachHotLeads } from './emailOutreach.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
@@ -166,7 +167,32 @@ export async function createApp() {
       if (radarBusy) return;
       radarBusy = true;
       try {
-        await runProjectRadar({ useAiScoring: false });
+        const result = await runProjectRadar({ useAiScoring: false });
+        // Auto-draft proposals for hot leads that don't have one yet
+        if (result.added > 0) {
+          const freshDb = await loadDb();
+          const prof = freshDb.profiles.find(p => p.id === freshDb.activeProfileId) || freshDb.profiles[0];
+          const hotUndrafted = freshDb.leads
+            .filter(l => l.score >= 60 && l.status === 'new')
+            .filter(l => !(freshDb.outreach || []).some(o => o.leadId === l.id));
+          for (const lead of hotUndrafted.slice(0, 3)) {
+            try {
+              const q = calculateQuote({ profile: prof, serviceId: lead.matchedServiceId || 'ai-real-video', durationSec: 30 });
+              const draft = await generateOutreach({ lead, profile: prof, portfolioItems: freshDb.portfolio, quoteEstimate: q, channel: 'Direct Proposal / DM' });
+              await updateDb(mut => {
+                mut.outreach.unshift({
+                  id: newId('out'), leadId: lead.id, leadTitle: lead.title, leadUrl: lead.url || '',
+                  channel: 'Direct Proposal / DM', targetPeer: '', subject: draft.subject, body: draft.body,
+                  followUp48h: draft.followUp48h || '', quoteUsd: q.totalUsd, status: 'draft',
+                  createdAt: new Date().toISOString(),
+                });
+                logActivity(mut, 'outreach', `Auto-drafted proposal for "${lead.title}" ($${q.totalUsd})`);
+              });
+            } catch { /* non-fatal */ }
+          }
+          // Try auto-send emails if SMTP is configured
+          try { await autoOutreachHotLeads(); } catch { /* non-fatal */ }
+        }
       } catch {
         // silent background tick
       } finally {
@@ -1057,6 +1083,66 @@ export async function createApp() {
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
+  });
+
+  // Send outreach via email
+  app.post('/api/admin/outreach/:id/send-email', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const db = await loadDb();
+      const item = db.outreach.find((o) => o.id === id);
+      if (!item) return res.status(404).json({ error: 'Outreach item not found.' });
+
+      const lead = db.leads.find(l => l.id === item.leadId);
+      const emails = extractEmails(`${lead?.description || ''} ${lead?.title || ''} ${req.body?.email || ''}`);
+      const target = req.body?.email || emails[0];
+      if (!target) return res.status(400).json({ error: 'No email address found for this lead. Provide ?email=...' });
+
+      const result = await sendOutreachEmail({
+        to: target,
+        subject: item.subject || `Re: ${lead?.title || 'Project'}`,
+        body: item.body,
+      });
+
+      if (result.sent) {
+        await updateDb(mut => {
+          const o = mut.outreach.find(x => x.id === id);
+          if (o) { o.status = 'sent'; o.sentAt = new Date().toISOString(); o.sentTo = target; }
+          const l = mut.leads.find(x => x.id === item.leadId);
+          if (l) l.status = 'contacted';
+          logActivity(mut, 'outreach', `📧 Emailed proposal to ${target}`);
+        });
+        res.json({ ok: true, sentTo: target, messageId: result.messageId });
+      } else {
+        res.status(500).json({ error: result.reason });
+      }
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Batch auto-outreach via email
+  app.post('/api/admin/outreach/auto-email', async (_req, res) => {
+    try {
+      const result = await autoOutreachHotLeads();
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // SMTP config endpoint
+  app.put('/api/admin/smtp', async (req, res) => {
+    const { smtpHost, smtpPort, smtpSecure, smtpUser, smtpPass, emailFromName } = req.body || {};
+    const patch = {};
+    if (smtpHost) patch.smtpHost = smtpHost;
+    if (smtpPort) patch.smtpPort = String(smtpPort);
+    if (smtpSecure !== undefined) patch.smtpSecure = String(smtpSecure);
+    if (smtpUser) patch.smtpUser = smtpUser;
+    if (smtpPass) patch.smtpPass = smtpPass;
+    if (emailFromName) patch.emailFromName = emailFromName;
+    await saveSecrets(patch);
+    res.json({ ok: true, configured: Boolean(patch.smtpUser) });
   });
 
   return app;

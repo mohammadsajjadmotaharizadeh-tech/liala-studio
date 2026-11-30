@@ -110,10 +110,10 @@
     }
     .card:hover { transform: translateY(-3px); border-color: rgba(124,92,255,0.45); }
     .media-box {
-      position: relative; aspect-ratio: 16/10; background: #07090d; overflow: hidden;
+      position: relative; min-height: 220px; max-height: 460px; background: #07090d; overflow: hidden;
       display: flex; align-items: center; justify-content: center;
     }
-    .media-box img, .media-box video { width: 100%; height: 100%; object-fit: contain; display: block; background: #07090d; }
+    .media-box img, .media-box video { max-width: 100%; max-height: 460px; width: auto; height: auto; object-fit: contain; display: block; background: #07090d; }
     .demo-cover {
       width: 100%; height: 100%; padding: 24px;
       display: flex; flex-direction: column; justify-content: flex-end;

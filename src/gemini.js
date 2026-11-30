@@ -9,7 +9,7 @@ async function callGemini({ parts, responseMimeType = 'application/json', temper
   if (!secrets.geminiApiKey) {
     throw new Error('GEMINI_API_KEY_MISSING');
   }
-  const model = secrets.geminiModel || 'gemini-2.5-flash';
+  const model = secrets.geminiModel || 'gemini-3-flash-preview';
   const url = `${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(secrets.geminiApiKey)}`;
 
   const body = {
@@ -270,8 +270,12 @@ Client Lead:
 - Platform/Source: ${lead.sourceName}
 - Details: ${(lead.description || '').slice(0, 1800)}`;
 
-  const raw = await callGemini({ parts: [{ text: prompt }], responseMimeType: 'application/json', temperature: 0.55 });
-  return parseJsonSafe(raw);
+  try {
+    const raw = await callGemini({ parts: [{ text: prompt }], responseMimeType: 'application/json', temperature: 0.55 });
+    return parseJsonSafe(raw);
+  } catch {
+    return fallbackOutreach({ lead, profile, quoteEstimate, channel });
+  }
 }
 
 function fallbackOutreach({ lead, profile, quoteEstimate, channel }) {

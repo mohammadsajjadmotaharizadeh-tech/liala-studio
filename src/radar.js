@@ -177,6 +177,45 @@ async function fetchHtmlLinksSource(source) {
   return items;
 }
 
+async function fetchTelegramWebSource(source) {
+  const res = await fetchWithTimeout(source.url, 15000);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const html = await res.text();
+  const blocks = html.split(/class="tgme_widget_message_wrap/i).slice(1);
+  const items = [];
+
+  for (const block of blocks.slice(-25)) {
+    const postMatch = block.match(/data-post="([^"]+)"/i);
+    const textMatch = block.match(/class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+    const timeMatch = block.match(/datetime="([^"]+)"/i);
+    if (!postMatch || !textMatch) continue;
+
+    const postSlug = postMatch[1];
+    const cleanText = stripHtml(decodeEntities(textMatch[1].replace(/<br\s*\/?>/gi, '\n')));
+    if (cleanText.length < 25) continue;
+
+    const isRelevant =
+      RELEVANT_KEYWORDS.test(cleanText) &&
+      /(پروژه|استخدام|نیازمند|سفارش|همکاری|فریلنس|hiring|looking for|freelance|budget|rights|remote|contract|editor|designer|animator)/i.test(cleanText);
+    if (!isRelevant) continue;
+
+    const firstLine = cleanText.split(/\r?\n/)[0].trim().slice(0, 95);
+    items.push({
+      externalId: `tgweb_${postSlug.replace(/[^a-zA-Z0-9_]/g, '_')}`,
+      sourceId: source.id,
+      sourceName: source.name,
+      region: source.region || 'iran',
+      title: firstLine || `Telegram Project (${postSlug})`,
+      description: cleanText.slice(0, 1800),
+      url: `https://t.me/${postSlug}`,
+      budget: extractBudget(cleanText),
+      postedAt: timeMatch ? timeMatch[1] : new Date().toISOString(),
+    });
+  }
+
+  return items;
+}
+
 function extractTag(xml, tag) {
   const m = xml.match(new RegExp(`<${tag}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${tag}>|<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
   return (m?.[1] || m?.[2] || '').trim();
@@ -217,6 +256,7 @@ export async function runProjectRadar({ useAiScoring = true } = {}) {
       else if (source.type === 'jobicy') items = await fetchJobicySource(source);
       else if (source.type === 'rss') items = await fetchRssSource(source);
       else if (source.type === 'html-links') items = await fetchHtmlLinksSource(source);
+      else if (source.type === 'telegram-web') items = await fetchTelegramWebSource(source);
 
       rawLeads.push(...items);
       sourceResults.push({ id: source.id, name: source.name, ok: true, found: items.length });
