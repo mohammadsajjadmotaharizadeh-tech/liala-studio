@@ -221,3 +221,17 @@ export async function sendPortfolioViaBot({ chatId, item, filePath, siteUrl = ''
   });
   return { sent: true, withMedia: false, chatId };
 }
+
+export async function notifyOwnerViaBot(message) {
+  const secrets = await loadSecrets();
+  if (!secrets.telegramBotToken) return { sent: false, reason: 'No bot token' };
+  const db = await loadDb();
+  const privateChat = (db.telegramBotChats || []).find((c) => c.type === 'private');
+  if (!privateChat) return { sent: false, reason: 'No private chat captured yet (send /start to bot)' };
+  await tgCall(secrets.telegramBotToken, 'sendMessage', {
+    chat_id: String(privateChat.id),
+    text: message.slice(0, 4000),
+    disable_web_page_preview: false,
+  });
+  return { sent: true, chatId: privateChat.id };
+}

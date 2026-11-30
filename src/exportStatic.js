@@ -82,6 +82,7 @@ export async function exportStaticSite() {
   html = html.replace('<a class="btn btn-ghost" href="/admin.html" style="padding:7px 14px;font-size:0.84rem">Studio OS</a>', '');
   await fs.writeFile(path.join(DOCS_DIR, 'index.html'), html, 'utf8');
   await fs.writeFile(path.join(DOCS_DIR, '.nojekyll'), '', 'utf8');
+  await fs.copyFile(path.join(ROOT_DIR, 'public', 'logo-liala.jpg'), path.join(DOCS_DIR, 'logo-liala.jpg')).catch(() => {});
 
   return { docsDir: DOCS_DIR, exportedItems: staticPortfolio.length };
 }

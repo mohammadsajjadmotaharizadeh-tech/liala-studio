@@ -1,13 +1,15 @@
 import { loadDb, updateDb, newId, logActivity } from './store.js';
 import { fallbackScoreLead, scoreLeadWithAi } from './gemini.js';
 import { telegramManager } from './telegramUserbot.js';
+import { notifyOwnerViaBot, pollBotUpdates } from './telegramBot.js';
 
 const HEADERS = {
-  'User-Agent': 'SajjadAIMarketingOS/1.0 (+https://github.com/local-studio)',
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
   Accept: 'application/json, text/html, application/xml;q=0.9, */*;q=0.8',
 };
 
-const RELEVANT_KEYWORDS = /(video|animation|animated|poster|key visual|flyer|ai |commercial|ugc|reels|tiktok|shorts|motion|3d|thumbnail|ad creative|تیزر|انیمیشن|پوستر|تدوین|موشن|هوش مصنوعی)/i;
+const RELEVANT_KEYWORDS = /(video|animation|animated|poster|key visual|flyer|ai video|ai art|generative|commercial|ugc|reels|tiktok|shorts|motion|3d|thumbnail|ad creative|creative director|graphic|multimedia|filmmaker|تیزر|انیمیشن|پوستر|تدوین|موشن|کلیپ|گرافیک|هوش مصنوعی)/i;
+const EXCLUDE_TITLE_KEYWORDS = /\b(software developer|full-stack|rails|devops|backend|frontend|customer service|service desk|account director|office assistant|warehouse|nurse|accounting|wordpress|php|qa engineer)\b/i;
 
 async function fetchWithTimeout(url, timeoutMs = 12000) {
   const controller = new AbortController();
@@ -46,7 +48,7 @@ async function fetchRemotiveSource(source) {
   const data = await res.json();
   const jobs = data?.jobs || [];
   return jobs
-    .filter((j) => RELEVANT_KEYWORDS.test(`${j.title} ${j.description || ''} ${(j.tags || []).join(' ')}`))
+    .filter((j) => !EXCLUDE_TITLE_KEYWORDS.test(j.title || '') && RELEVANT_KEYWORDS.test(`${j.title} ${(j.tags || []).join(' ')}`))
     .slice(0, 20)
     .map((j) => ({
       externalId: `remotive_${j.id}`,
@@ -67,7 +69,7 @@ async function fetchRemoteOkSource(source) {
   const data = await res.json();
   const jobs = Array.isArray(data) ? data.slice(1) : [];
   return jobs
-    .filter((j) => RELEVANT_KEYWORDS.test(`${j.position || ''} ${j.description || ''} ${(j.tags || []).join(' ')}`))
+    .filter((j) => !EXCLUDE_TITLE_KEYWORDS.test(j.position || '') && RELEVANT_KEYWORDS.test(`${j.position || ''} ${(j.tags || []).join(' ')}`))
     .slice(0, 20)
     .map((j) => ({
       externalId: `remoteok_${j.id}`,
@@ -79,6 +81,27 @@ async function fetchRemoteOkSource(source) {
       url: j.url || `https://remoteok.com/remote-jobs/${j.id}`,
       budget: j.salary_min ? `$${j.salary_min}-$${j.salary_max || j.salary_min}` : '',
       postedAt: j.date || new Date().toISOString(),
+    }));
+}
+
+async function fetchJobicySource(source) {
+  const res = await fetchWithTimeout(source.url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const jobs = data?.jobs || [];
+  return jobs
+    .filter((j) => !EXCLUDE_TITLE_KEYWORDS.test(j.jobTitle || '') && RELEVANT_KEYWORDS.test(`${j.jobTitle || ''} ${j.jobExcerpt || ''}`))
+    .slice(0, 20)
+    .map((j) => ({
+      externalId: `jobicy_${j.id}`,
+      sourceId: source.id,
+      sourceName: source.name,
+      region: 'international',
+      title: `${j.jobTitle} — ${j.companyName || 'Remote'}`,
+      description: stripHtml(j.jobExcerpt || j.jobDescription || '').slice(0, 1800),
+      url: j.url,
+      budget: j.annualSalaryMin ? `$${j.annualSalaryMin}-$${j.annualSalaryMax || j.annualSalaryMin}` : '',
+      postedAt: j.pubDate || new Date().toISOString(),
     }));
 }
 
@@ -191,6 +214,7 @@ export async function runProjectRadar({ useAiScoring = true } = {}) {
       if (source.type === 'reddit') items = await fetchRedditSource(source);
       else if (source.type === 'remotive') items = await fetchRemotiveSource(source);
       else if (source.type === 'remoteok') items = await fetchRemoteOkSource(source);
+      else if (source.type === 'jobicy') items = await fetchJobicySource(source);
       else if (source.type === 'rss') items = await fetchRssSource(source);
       else if (source.type === 'html-links') items = await fetchHtmlLinksSource(source);
 
@@ -251,6 +275,21 @@ export async function runProjectRadar({ useAiScoring = true } = {}) {
       `Radar scan complete: ${scoredLeads.length} new leads discovered across ${sourceResults.filter((s) => s.ok).length} active sources.`
     );
   });
+
+  // Notify owner on Telegram phone for high-fit leads (score >= 60)
+  const hotLeads = scoredLeads.filter((l) => l.score >= 60).slice(0, 5);
+  if (hotLeads.length > 0) {
+    try {
+      await pollBotUpdates().catch(() => {});
+      const lines = hotLeads.map(
+        (l, idx) =>
+          `${idx + 1}. [${l.score}% Fit] ${l.title}\n   Source: ${l.sourceName} | Est: $${l.recommendedPriceUsd || 280}\n   ${l.url || ''}`
+      );
+      await notifyOwnerViaBot(`🔥 ${hotLeads.length} New High-Fit Projects Found:\n\n${lines.join('\n\n')}`);
+    } catch {
+      // non-fatal if phone chat not yet linked
+    }
+  }
 
   return {
     added: scoredLeads.length,
