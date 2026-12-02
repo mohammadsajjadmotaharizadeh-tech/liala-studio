@@ -1,0 +1,45 @@
+name: LiAla Studio 24x7 Cloud Autopilot
+
+on:
+  schedule:
+    # Runs every 30 minutes 24/7 even when local PC is turned off
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  autopilot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci --omit=dev
+
+      - name: Run 24x7 Autopilot Cycle (Radar + Auto-Email + Gmail Reply Check + Bot)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_SECURE: ${{ secrets.SMTP_SECURE }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          EMAIL_FROM_NAME: ${{ secrets.EMAIL_FROM_NAME }}
+        run: node src/autopilotOnce.js
+
+      - name: Persist updated leads, outreach & bot offset
+        run: |
+          git config user.name "liala-autopilot-bot"
+          git config user.email "bot@liala.studio"
+          git add -f data/db.json
+          git diff --cached --quiet || (git commit -m "chore(autopilot): sync leads, outreach & inbox state" && git push)

@@ -216,6 +216,55 @@ async function fetchTelegramWebSource(source) {
   return items;
 }
 
+async function fetchYtCareersSource(source) {
+  const res = await fetchWithTimeout(source.url || 'https://yt.careers/', 15000);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const html = await res.text();
+  const jobPaths = [...new Set(html.match(/\/youtube-jobs\/\d+/g) || [])].slice(0, 12);
+  const items = [];
+
+  for (const jp of jobPaths) {
+    try {
+      const fullUrl = `https://yt.careers${jp}`;
+      const jr = await fetchWithTimeout(fullUrl, 10000);
+      if (!jr.ok) continue;
+      const jh = await jr.text();
+      const rawTitle = jh.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || '';
+      const title = decodeEntities(stripHtml(rawTitle)).trim();
+      if (!title) continue;
+      if (EXCLUDE_TITLE_KEYWORDS.test(title)) continue;
+
+      const cleanText = decodeEntities(
+        stripHtml(
+          jh
+            .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+            .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        )
+      );
+      const emails = [...new Set(cleanText.match(/[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/g) || [])].filter(
+        (e) => !/yt\.careers|noreply|example\.com/i.test(e)
+      );
+      const emailNote = emails.length ? `\nApply Email: ${emails[0]}` : '';
+
+      items.push({
+        externalId: `ytcareers_${jp.replace(/\D/g, '')}`,
+        sourceId: source.id,
+        sourceName: source.name,
+        region: 'international',
+        title,
+        description: `${cleanText.slice(0, 1400)}${emailNote}`.slice(0, 1800),
+        url: fullUrl,
+        budget: extractBudget(cleanText),
+        postedAt: new Date().toISOString(),
+      });
+    } catch {
+      // skip single job fetch error
+    }
+  }
+
+  return items;
+}
+
 function extractTag(xml, tag) {
   const m = xml.match(new RegExp(`<${tag}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${tag}>|<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
   return (m?.[1] || m?.[2] || '').trim();
@@ -257,6 +306,7 @@ export async function runProjectRadar({ useAiScoring = true } = {}) {
       else if (source.type === 'rss') items = await fetchRssSource(source);
       else if (source.type === 'html-links') items = await fetchHtmlLinksSource(source);
       else if (source.type === 'telegram-web') items = await fetchTelegramWebSource(source);
+      else if (source.type === 'ytcareers') items = await fetchYtCareersSource(source);
 
       rawLeads.push(...items);
       sourceResults.push({ id: source.id, name: source.name, ok: true, found: items.length });
@@ -280,14 +330,14 @@ export async function runProjectRadar({ useAiScoring = true } = {}) {
   const existingIds = new Set((db.leads || []).map((l) => l.externalId || l.url));
   const freshLeads = rawLeads.filter((l) => !existingIds.has(l.externalId) && !existingIds.has(l.url));
 
-  // Score top candidates (AI for top 8 candidates if enabled, fast heuristic for the rest)
+  // Score top candidates conservatively (AI only for top 2 high-fit candidates if enabled)
   const scoredLeads = [];
   let aiBudgetUsed = 0;
 
   for (const lead of freshLeads) {
     const quick = fallbackScoreLead(lead);
     let ai = quick;
-    if (useAiScoring && quick.score >= 45 && aiBudgetUsed < 8) {
+    if (useAiScoring && quick.score >= 60 && aiBudgetUsed < 2) {
       aiBudgetUsed += 1;
       ai = await scoreLeadWithAi({ lead, profile });
     }

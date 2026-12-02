@@ -5,6 +5,7 @@
  */
 import nodemailer from 'nodemailer';
 import { loadSecrets, loadDb, updateDb, logActivity } from './store.js';
+import { notifyOwnerViaBot } from './telegramBot.js';
 
 /**
  * Extract email addresses from lead description/title
@@ -69,9 +70,9 @@ export async function autoOutreachHotLeads() {
   const sent = [];
   const skipped = [];
   
-  // Get leads with score >= 60 that have NOT been contacted yet
+  // Get leads with score >= 45 that have NOT been contacted yet
   const hotLeads = (db.leads || []).filter(l => 
-    l.score >= 55 && 
+    l.score >= 45 && 
     l.status !== 'contacted' && 
     l.status !== 'won' && 
     l.status !== 'archived'
@@ -124,6 +125,15 @@ export async function autoOutreachHotLeads() {
       sent.push({ id: lead.id, title: lead.title, to: emails[0] });
     } else {
       skipped.push({ id: lead.id, title: lead.title, reason: result.reason });
+    }
+  }
+
+  if (sent.length > 0) {
+    try {
+      const lines = sent.map((s, i) => `${i + 1}. ${s.title}\n   📩 ${s.to}`);
+      await notifyOwnerViaBot(`📧 ${sent.length} New Auto-Outreach Email(s) Sent:\n\n${lines.join('\n\n')}`);
+    } catch {
+      // non-fatal if Telegram notification fails
     }
   }
 

@@ -39,9 +39,14 @@ import {
   downloadBotFile,
   sendPortfolioViaBot,
   deleteChannelMessage,
+  sendBotReply,
+  registerBotMenu,
 } from './telegramBot.js';
 import { runProjectRadar } from './radar.js';
 import { extractEmails, sendOutreachEmail, autoOutreachHotLeads } from './emailOutreach.js';
+import { checkGmailReplies } from './gmailMonitor.js';
+import { handleOwnerBotCommands } from './botCommander.js';
+import { runAutopilotCycle } from './autopilotOnce.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
@@ -82,7 +87,10 @@ export async function createApp() {
   async function runBotSyncJob({ autoCategorize = true, autoSubtitle = true, cleanRepostInChannel = true, siteUrl = '' } = {}) {
     const bot = await getBotStatus();
     if (!bot.configured) return { ok: true, skipped: true, reason: 'Bot not configured' };
-    const { updatesCount, mediaPosts, knownChats } = await pollBotUpdates();
+    const { updatesCount, mediaPosts, ownerCommands, knownChats } = await pollBotUpdates();
+    if (ownerCommands && ownerCommands.length > 0) {
+      handleOwnerBotCommands(ownerCommands, { runRadarCycle: () => runRadarCycle({ force: true }), sendBotReply }).catch(() => {});
+    }
     const db = await loadDb();
     const existingKeys = new Set((db.portfolio || []).map((p) => p.tgKey).filter(Boolean));
     const imported = [];
@@ -148,9 +156,16 @@ export async function createApp() {
     };
   }
 
+  async function runRadarCycle({ force = false } = {}) {
+    return runAutopilotCycle({ force, handleBot: false });
+  }
+
   app.locals.runBotSyncJob = runBotSyncJob;
 
   if (process.env.DISABLE_AUTOPILOT !== 'true') {
+    registerBotMenu().catch(() => {});
+
+    // Poll Telegram bot commands & channel posts every 10 seconds (0 cost)
     setInterval(async () => {
       if (syncBusy) return;
       syncBusy = true;
@@ -161,38 +176,14 @@ export async function createApp() {
       } finally {
         syncBusy = false;
       }
-    }, 90 * 1000);
+    }, 10 * 1000);
 
+    // 24/7 zero-cost Radar + Auto-Email + Gmail Reply Check every 30 minutes
     setInterval(async () => {
       if (radarBusy) return;
       radarBusy = true;
       try {
-        const result = await runProjectRadar({ useAiScoring: false });
-        // Auto-draft proposals for hot leads that don't have one yet
-        if (result.added > 0) {
-          const freshDb = await loadDb();
-          const prof = freshDb.profiles.find(p => p.id === freshDb.activeProfileId) || freshDb.profiles[0];
-          const hotUndrafted = freshDb.leads
-            .filter(l => l.score >= 60 && l.status === 'new')
-            .filter(l => !(freshDb.outreach || []).some(o => o.leadId === l.id));
-          for (const lead of hotUndrafted.slice(0, 3)) {
-            try {
-              const q = calculateQuote({ profile: prof, serviceId: lead.matchedServiceId || 'ai-real-video', durationSec: 30 });
-              const draft = await generateOutreach({ lead, profile: prof, portfolioItems: freshDb.portfolio, quoteEstimate: q, channel: 'Direct Proposal / DM' });
-              await updateDb(mut => {
-                mut.outreach.unshift({
-                  id: newId('out'), leadId: lead.id, leadTitle: lead.title, leadUrl: lead.url || '',
-                  channel: 'Direct Proposal / DM', targetPeer: '', subject: draft.subject, body: draft.body,
-                  followUp48h: draft.followUp48h || '', quoteUsd: q.totalUsd, status: 'draft',
-                  createdAt: new Date().toISOString(),
-                });
-                logActivity(mut, 'outreach', `Auto-drafted proposal for "${lead.title}" ($${q.totalUsd})`);
-              });
-            } catch { /* non-fatal */ }
-          }
-          // Try auto-send emails if SMTP is configured
-          try { await autoOutreachHotLeads(); } catch { /* non-fatal */ }
-        }
+        await runRadarCycle({ force: false });
       } catch {
         // silent background tick
       } finally {
@@ -370,6 +361,8 @@ export async function createApp() {
         telegramApiConfigured: Boolean(secrets.telegramApiId && secrets.telegramApiHash),
         telegram: telegramManager.getStatus(),
         telegramBot: botStatus,
+        smtpConfigured: Boolean(secrets.smtpUser && secrets.smtpPass),
+        smtpUser: secrets.smtpUser || '',
         adminPinEnabled: Boolean(secrets.adminPin),
         dataDir: DATA_DIR,
       },

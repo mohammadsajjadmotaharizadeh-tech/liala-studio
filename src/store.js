@@ -291,6 +291,12 @@ export async function loadSecrets() {
     telegramBotToken: fileSecrets.telegramBotToken || process.env.TELEGRAM_BOT_TOKEN || '',
     telegramBotUsername: fileSecrets.telegramBotUsername || '',
     adminPin: fileSecrets.adminPin || process.env.ADMIN_PIN || '',
+    smtpHost: fileSecrets.smtpHost || process.env.SMTP_HOST || '',
+    smtpPort: fileSecrets.smtpPort || process.env.SMTP_PORT || '',
+    smtpSecure: fileSecrets.smtpSecure ?? process.env.SMTP_SECURE ?? '',
+    smtpUser: fileSecrets.smtpUser || process.env.SMTP_USER || '',
+    smtpPass: fileSecrets.smtpPass || process.env.SMTP_PASS || '',
+    emailFromName: fileSecrets.emailFromName || process.env.EMAIL_FROM_NAME || '',
   };
 }
 

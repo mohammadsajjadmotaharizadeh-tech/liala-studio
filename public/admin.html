@@ -310,6 +310,25 @@
         </div>
 
         <div class="card">
+          <h3>Email Outreach (SMTP / Gmail)</h3>
+          <p class="muted" style="margin-top:0">Configure Gmail App Password (or any SMTP) so the system emails clients automatically 24/7.</p>
+          <label>SMTP Host</label>
+          <input id="smtpHost" value="smtp.gmail.com" />
+          <div class="row">
+            <div style="flex:1"><label>Port</label><input id="smtpPort" value="587" /></div>
+            <div style="flex:1"><label>From Name</label><input id="smtpFromName" value="LiAla Studio" /></div>
+          </div>
+          <label>Email Address (SMTP User)</label>
+          <input id="smtpUser" placeholder="you@gmail.com" />
+          <label>App Password (16-char Google App Password)</label>
+          <input id="smtpPass" type="password" placeholder="xxxx xxxx xxxx xxxx" />
+          <div class="row">
+            <button class="btn btn-primary" onclick="saveSmtp()">Save Email Settings</button>
+            <button class="btn btn-ok" onclick="autoEmailHotLeads()">Auto-Email Ready Leads</button>
+          </div>
+        </div>
+
+        <div class="card">
           <h3>Public Studio Branding (English)</h3>
           <label>Studio / Brand Name</label>
           <input id="profName" />
@@ -376,7 +395,8 @@
       document.getElementById('healthBadges').innerHTML = `
         <span class="badge ${s.system.ffmpeg.available ? 'ok' : 'warn'}">FFmpeg: ${s.system.ffmpeg.available ? 'Ready' : 'Missing'}</span>
         <span class="badge ${s.system.geminiConfigured ? 'ok' : 'warn'}">Gemini AI: ${s.system.geminiConfigured ? 'Connected' : 'Fallback Mode'}</span>
-        <span class="badge ${s.system.telegram.connected ? 'ok' : 'warn'}">Telegram: ${s.system.telegram.connected ? '@' + (s.system.telegram.me?.username || 'Connected') : 'Disconnected'}</span>
+        <span class="badge ${s.system.telegramBot?.configured ? 'ok' : 'warn'}">Bot: ${s.system.telegramBot?.configured ? '@' + s.system.telegramBot.username : 'Not Set'}</span>
+        <span class="badge ${s.system.smtpConfigured ? 'ok' : 'warn'}">Email SMTP: ${s.system.smtpConfigured ? escapeHtml(s.system.smtpUser) : 'Not Set'}</span>
       `;
 
       document.getElementById('kpiCards').innerHTML = `
@@ -474,13 +494,15 @@
             <div><strong>${escapeHtml(o.leadTitle)}</strong> <span class="badge ok" style="margin-left:8px">$${o.quoteUsd}</span> <span class="badge" style="margin-left:6px">${o.status}</span></div>
             <div class="row">
               <button class="btn btn-ghost" onclick="copyOutreach('${o.id}')">Copy Text</button>
+              <button class="btn btn-primary" onclick="sendEmailOutreach('${o.id}')">Send Email</button>
               <button class="btn btn-ok" onclick="sendTgOutreach('${o.id}')">Send via Telegram</button>
             </div>
           </div>
           <input id="sub_${o.id}" value="${escapeHtml(o.subject || '')}" placeholder="Subject" />
           <textarea id="body_${o.id}" rows="5">${escapeHtml(o.body || '')}</textarea>
           <div class="row">
-            <input id="peer_${o.id}" value="${escapeHtml(o.targetPeer || '')}" placeholder="Telegram @username or 'me' for Saved Messages" style="flex:1;margin:0" />
+            <input id="email_${o.id}" value="${escapeHtml(o.sentTo || '')}" placeholder="Client Email (auto-detected if present in brief)" style="flex:1;margin:0" />
+            <input id="peer_${o.id}" value="${escapeHtml(o.targetPeer || '')}" placeholder="Telegram @username or 'me'" style="flex:1;margin:0" />
             <button class="btn btn-ghost" onclick="saveOutreach('${o.id}')">Save Edits</button>
           </div>
         </div>
@@ -652,7 +674,7 @@
       const btn = document.getElementById('scanBtn');
       btn.disabled = true; btn.textContent = 'Scanning...';
       try {
-        const res = await api('/api/admin/radar/scan', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ useAiScoring: true }) });
+        const res = await api('/api/admin/radar/scan', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ useAiScoring: false }) });
         document.getElementById('scanReport').innerHTML = `<div class="item-box">Added <strong>${res.added}</strong> new leads (${res.duplicatesSkipped} duplicates skipped). Sources: ${res.sourceResults.map(s => `${escapeHtml(s.name)}: ${s.ok ? s.found + ' ok' : s.error}`).join(' | ')}</div>`;
         refresh();
       } catch (err) { notice(err.message); }
@@ -712,6 +734,44 @@
         await saveOutreach(id);
         await api(`/api/admin/outreach/${id}/send-telegram`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ peer }) });
         notice(`Sent to Telegram (${peer})!`);
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.sendEmailOutreach = async (id) => {
+      const email = (document.getElementById(`email_${id}`)?.value || '').trim();
+      try {
+        await api(`/api/admin/outreach/${id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ subject: document.getElementById(`sub_${id}`).value, body: document.getElementById(`body_${id}`).value, targetPeer: document.getElementById(`peer_${id}`).value }) });
+        const res = await api(`/api/admin/outreach/${id}/send-email`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ email }) });
+        notice(`Email sent to ${res.sentTo}!`);
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.saveSmtp = async () => {
+      try {
+        await api('/api/admin/smtp', {
+          method:'PUT',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({
+            smtpHost: document.getElementById('smtpHost').value,
+            smtpPort: document.getElementById('smtpPort').value,
+            smtpSecure: document.getElementById('smtpPort').value === '465',
+            smtpUser: document.getElementById('smtpUser').value,
+            smtpPass: document.getElementById('smtpPass').value,
+            emailFromName: document.getElementById('smtpFromName').value,
+          })
+        });
+        notice('Email SMTP settings saved!');
+        refresh();
+      } catch (err) { notice(err.message); }
+    };
+
+    window.autoEmailHotLeads = async () => {
+      notice('Sending outreach emails to ready leads...');
+      try {
+        const res = await api('/api/admin/outreach/auto-email', { method:'POST' });
+        notice(`Emails sent: ${res.sent?.length || 0}, skipped: ${res.skipped?.length || 0}`);
         refresh();
       } catch (err) { notice(err.message); }
     };

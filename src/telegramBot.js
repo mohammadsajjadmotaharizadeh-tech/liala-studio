@@ -60,7 +60,10 @@ export async function pollBotUpdates() {
 
   let maxUpdateId = offset - 1;
   const mediaPosts = [];
+  const ownerCommands = [];
   const discoveredChats = new Map((db.telegramBotChats || []).map((c) => [String(c.id), c]));
+  const existingOwner = (db.telegramBotChats || []).find((c) => c.type === 'private');
+  let ownerChatId = existingOwner ? String(existingOwner.id) : '';
 
   for (const u of updates) {
     if (u.update_id > maxUpdateId) maxUpdateId = u.update_id;
@@ -74,11 +77,24 @@ export async function pollBotUpdates() {
         username: chat.username || '',
         type: chat.type || 'channel',
       });
+      if (!ownerChatId && chat.type === 'private') {
+        ownerChatId = String(chat.id);
+      }
     }
 
     if (!msg) continue;
     const chatId = String(msg.chat.id);
     const caption = msg.caption || msg.text || '';
+
+    // Capture private text commands strictly from the verified owner chat
+    if (msg.chat?.type === 'private' && msg.text && !msg.from?.is_bot && chatId === ownerChatId) {
+      ownerCommands.push({
+        messageId: msg.message_id,
+        chatId,
+        text: msg.text,
+        fromUsername: msg.from?.username || '',
+      });
+    }
 
     let fileId = '';
     let mediaType = '';
@@ -131,6 +147,7 @@ export async function pollBotUpdates() {
   return {
     updatesCount: updates.length,
     mediaPosts,
+    ownerCommands,
     knownChats: Array.from(discoveredChats.values()),
   };
 }
@@ -220,6 +237,37 @@ export async function sendPortfolioViaBot({ chatId, item, filePath, siteUrl = ''
     text: caption,
   });
   return { sent: true, withMedia: false, chatId };
+}
+
+export async function sendBotReply(chatId, message) {
+  const secrets = await loadSecrets();
+  if (!secrets.telegramBotToken || !chatId) return { sent: false };
+  await tgCall(secrets.telegramBotToken, 'sendMessage', {
+    chat_id: String(chatId),
+    text: String(message || '').slice(0, 4000),
+    disable_web_page_preview: true,
+  });
+  return { sent: true, chatId };
+}
+
+export async function registerBotMenu() {
+  const secrets = await loadSecrets();
+  if (!secrets.telegramBotToken) return;
+  try {
+    await tgCall(secrets.telegramBotToken, 'setMyCommands', {
+      commands: [
+        { command: 'status', description: 'آمار زنده و وضعیت پایش ۲۴/۷' },
+        { command: 'scan', description: 'اسکن فوری پروژه‌ها و ارسال ایمیل' },
+        { command: 'inbox', description: 'چک کردن جواب کارفرماها در جیمیل' },
+        { command: 'leads', description: '۵ پروژه برتر اخیر' },
+        { command: 'emails', description: 'لیست ایمیل‌های ارسال‌شده' },
+        { command: 'autopilot', description: 'روشن/خاموش کردن اتوپایلوت (on/off)' },
+        { command: 'help', description: 'راهنمای دستورات ربات' },
+      ],
+    });
+  } catch {
+    // non-fatal
+  }
 }
 
 export async function notifyOwnerViaBot(message) {

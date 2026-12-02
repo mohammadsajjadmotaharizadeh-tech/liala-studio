@@ -4,7 +4,18 @@ import { CATEGORIES, loadSecrets } from './store.js';
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
+// Circuit breaker to avoid hammering Gemini when free-tier quota (429) is hit
+let quotaCooldownUntil = 0;
+
+export function getGeminiQuotaStatus() {
+  const remainingMs = Math.max(0, quotaCooldownUntil - Date.now());
+  return { inCooldown: remainingMs > 0, remainingSec: Math.ceil(remainingMs / 1000) };
+}
+
 async function callGemini({ parts, responseMimeType = 'application/json', temperature = 0.4 }) {
+  if (Date.now() < quotaCooldownUntil) {
+    throw new Error('GEMINI_QUOTA_COOLDOWN');
+  }
   const secrets = await loadSecrets();
   if (!secrets.geminiApiKey) {
     throw new Error('GEMINI_API_KEY_MISSING');
@@ -28,8 +39,13 @@ async function callGemini({ parts, responseMimeType = 'application/json', temper
 
   if (!res.ok) {
     const errText = await res.text();
+    if (res.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(errText)) {
+      quotaCooldownUntil = Date.now() + 15 * 60 * 1000;
+    }
     throw new Error(`Gemini API ${res.status}: ${errText.slice(0, 400)}`);
   }
+
+  quotaCooldownUntil = 0;
 
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n').trim();
@@ -101,12 +117,16 @@ Context:
 - Creator notes (may contain Persian/English hints): ${notes || 'None'}`,
   });
 
-  const raw = await callGemini({ parts, responseMimeType: 'application/json', temperature: 0.35 });
-  const parsed = parseJsonSafe(raw);
-  if (!categories.includes(parsed.category)) {
-    parsed.category = categories[0];
+  try {
+    const raw = await callGemini({ parts, responseMimeType: 'application/json', temperature: 0.35 });
+    const parsed = parseJsonSafe(raw);
+    if (!categories.includes(parsed.category)) {
+      parsed.category = categories[0];
+    }
+    return parsed;
+  } catch {
+    return fallbackCategorize({ filename, notes, mediaType, categories });
   }
-  return parsed;
 }
 
 function fallbackCategorize({ filename, notes, mediaType, categories }) {
