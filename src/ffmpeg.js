@@ -15,6 +15,12 @@ export async function checkFfmpeg() {
   }
 }
 
+function parseRatio(ratioStr) {
+  if (!ratioStr || !String(ratioStr).includes(':')) return 1;
+  const [a, b] = String(ratioStr).split(':').map(Number);
+  return a > 0 && b > 0 ? a / b : 1;
+}
+
 export async function probeMedia(filePath) {
   try {
     const { stdout } = await execFileAsync(
@@ -31,16 +37,56 @@ export async function probeMedia(filePath) {
     const parsed = JSON.parse(stdout);
     const videoStream = parsed.streams?.find((s) => s.codec_type === 'video');
     const audioStream = parsed.streams?.find((s) => s.codec_type === 'audio');
+
+    const codedW = videoStream?.width || 0;
+    const codedH = videoStream?.height || 0;
+    const sar = parseRatio(videoStream?.sample_aspect_ratio);
+    const sideRotation = videoStream?.side_data_list?.find((d) => typeof d.rotation === 'number')?.rotation || 0;
+    const rot = Math.abs(Number(videoStream?.tags?.rotate || sideRotation || 0));
+
+    // Apply pixel aspect ratio (SAR) and 90/270 rotation so Telegram & browsers get true display dimensions
+    let dispW = Math.round((codedW * sar) / 2) * 2 || codedW;
+    let dispH = codedH;
+    if (rot === 90 || rot === 270) {
+      [dispW, dispH] = [dispH, dispW];
+    }
+
     return {
       durationSec: Math.round(Number(parsed.format?.duration || 0)),
-      width: videoStream?.width || 0,
-      height: videoStream?.height || 0,
+      width: dispW,
+      height: dispH,
+      codedWidth: codedW,
+      codedHeight: codedH,
+      sar: videoStream?.sample_aspect_ratio || '1:1',
+      rotation: rot,
       hasAudio: Boolean(audioStream),
       hasVideo: Boolean(videoStream),
     };
   } catch {
-    return { durationSec: 0, width: 0, height: 0, hasAudio: false, hasVideo: false };
+    return { durationSec: 0, width: 0, height: 0, codedWidth: 0, codedHeight: 0, sar: '1:1', rotation: 0, hasAudio: false, hasVideo: false };
   }
+}
+
+export async function normalizeVideoAspect(videoPath, outPath) {
+  await fs.mkdir(path.dirname(outPath), { recursive: true });
+  // Convert anamorphic SAR (e.g. 9:16 on 1072x1080) to true square pixels (setsar=1) so no player ever stretches it
+  await execFileAsync(
+    'ffmpeg',
+    [
+      '-y',
+      '-i', videoPath,
+      '-vf', 'scale=trunc(iw*sar/2)*2:trunc(ih/2)*2,setsar=1',
+      '-c:v', 'libx264',
+      '-preset', 'fast',
+      '-crf', '20',
+      '-pix_fmt', 'yuv420p',
+      '-movflags', '+faststart',
+      '-c:a', 'copy',
+      outPath,
+    ],
+    { timeout: 180000 }
+  );
+  return outPath;
 }
 
 export async function extractThumbnail(videoPath, outPath, timestampSec = 1) {
@@ -52,7 +98,7 @@ export async function extractThumbnail(videoPath, outPath, timestampSec = 1) {
       '-ss', String(timestampSec),
       '-i', videoPath,
       '-vframes', '1',
-      '-vf', 'scale=960:-2',
+      '-vf', 'scale=trunc(iw*sar/2)*2:trunc(ih/2)*2,setsar=1,scale=min(960\\,iw):-2',
       '-q:v', '3',
       outPath,
     ],

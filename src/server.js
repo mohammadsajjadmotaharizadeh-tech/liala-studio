@@ -19,6 +19,7 @@ import {
 import {
   checkFfmpeg,
   probeMedia,
+  normalizeVideoAspect,
   extractThumbnail,
   extractAudio,
   burnSubtitles,
@@ -464,7 +465,17 @@ export async function createApp() {
       let hasAudio = false;
 
       if (isVideo) {
-        const meta = await probeMedia(filePath);
+        let meta = await probeMedia(filePath);
+        if (meta.hasVideo && ((meta.sar && meta.sar !== '1:1') || meta.rotation !== 0)) {
+          try {
+            const normPath = `${filePath}.norm.mp4`;
+            await normalizeVideoAspect(filePath, normPath);
+            await fs.rename(normPath, filePath);
+            meta = await probeMedia(filePath);
+          } catch {
+            // keep original if normalization fails
+          }
+        }
         durationSec = meta.durationSec;
         hasAudio = meta.hasAudio;
         const thumbName = `${path.basename(req.file.filename, ext)}.jpg`;
@@ -727,7 +738,17 @@ export async function createApp() {
     let hasAudio = false;
 
     if (mediaType === 'video') {
-      const meta = await probeMedia(localMediaPath);
+      let meta = await probeMedia(localMediaPath);
+      if (meta.hasVideo && ((meta.sar && meta.sar !== '1:1') || meta.rotation !== 0)) {
+        try {
+          const normPath = `${localMediaPath}.norm.mp4`;
+          await normalizeVideoAspect(localMediaPath, normPath);
+          await fs.rename(normPath, localMediaPath);
+          meta = await probeMedia(localMediaPath);
+        } catch {
+          // keep original if normalization fails
+        }
+      }
       durationSec = meta.durationSec;
       hasAudio = meta.hasAudio;
       const thumbName = `${itemId}.jpg`;
