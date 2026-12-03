@@ -8,7 +8,7 @@ const HEADERS = {
   Accept: 'application/json, text/html, application/xml;q=0.9, */*;q=0.8',
 };
 
-const RELEVANT_KEYWORDS = /(video|animation|animated|poster|key visual|flyer|ai video|ai art|generative|commercial|ugc|reels|tiktok|shorts|motion|3d|thumbnail|ad creative|creative director|graphic|multimedia|filmmaker|تیزر|انیمیشن|پوستر|تدوین|موشن|کلیپ|گرافیک|هوش مصنوعی)/i;
+const RELEVANT_KEYWORDS = /(video|animation|animated|poster|key visual|flyer|ai video|ai art|generative|commercial|ugc|reels|tiktok|shorts|motion|3d|thumbnail|ad creative|creative director|graphic|multimedia|filmmaker|تیزر|انیمیشن|پوستر|تدوین|ادیت|موشن|کلیپ|گرافیک|هوش مصنوعی)/i;
 const EXCLUDE_TITLE_KEYWORDS = /\b(software developer|full-stack|rails|devops|backend|frontend|customer service|service desk|account director|office assistant|warehouse|nurse|accounting|wordpress|php|qa engineer)\b/i;
 
 async function fetchWithTimeout(url, timeoutMs = 12000) {
@@ -241,10 +241,12 @@ async function fetchYtCareersSource(source) {
             .replace(/<style[\s\S]*?<\/style>/gi, ' ')
         )
       );
-      const emails = [...new Set(cleanText.match(/[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/g) || [])].filter(
-        (e) => !/yt\.careers|noreply|example\.com/i.test(e)
+      const emails = [...new Set(`${jh}\n${cleanText}`.match(/[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/g) || [])].filter(
+        (e) => !/yt\.careers|noreply|example\.com|sentry|\.png|\.jpg|\.webp/i.test(e)
       );
       const emailNote = emails.length ? `\nApply Email: ${emails[0]}` : '';
+      const h1Idx = cleanText.indexOf(title.slice(0, 20));
+      const trimmedText = h1Idx >= 0 ? cleanText.slice(h1Idx) : cleanText;
 
       items.push({
         externalId: `ytcareers_${jp.replace(/\D/g, '')}`,
@@ -252,7 +254,7 @@ async function fetchYtCareersSource(source) {
         sourceName: source.name,
         region: 'international',
         title,
-        description: `${cleanText.slice(0, 1400)}${emailNote}`.slice(0, 1800),
+        description: `${trimmedText.slice(0, 1400)}${emailNote}`.slice(0, 1800),
         url: fullUrl,
         budget: extractBudget(cleanText),
         postedAt: new Date().toISOString(),
